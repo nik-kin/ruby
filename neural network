@@ -1,0 +1,102 @@
+# A simple feedforward neural network with backpropagation, written in pure Ruby
+# Network layout: 2 input neurons -> 3 hidden neurons -> 1 output neuron
+# Trained on the classic XOR problem
+
+class NeuralNetwork
+  LEARNING_RATE = 0.5
+
+  def initialize(input_size, hidden_size, output_size)
+    @rng = Random.new(42)
+
+    # Weights and biases, initialized with small random values
+    @weights_ih = Array.new(hidden_size) { Array.new(input_size) { rand_weight } }
+    @bias_h     = Array.new(hidden_size) { rand_weight }
+    @weights_ho = Array.new(output_size) { Array.new(hidden_size) { rand_weight } }
+    @bias_o     = Array.new(output_size) { rand_weight }
+  end
+
+  def rand_weight
+    @rng.rand(-1.0..1.0)
+  end
+
+  def sigmoid(x)
+    1.0 / (1.0 + Math.exp(-x))
+  end
+
+  # Derivative of sigmoid, given the sigmoid output y
+  def sigmoid_derivative(y)
+    y * (1.0 - y)
+  end
+
+  # Forward pass -- returns [hidden activations, output activations]
+  def forward(inputs)
+    hidden = @weights_ih.each_with_index.map do |row, i|
+      sigmoid(row.zip(inputs).map { |w, x| w * x }.sum + @bias_h[i])
+    end
+
+    outputs = @weights_ho.each_with_index.map do |row, i|
+      sigmoid(row.zip(hidden).map { |w, h| w * h }.sum + @bias_o[i])
+    end
+
+    [hidden, outputs]
+  end
+
+  def predict(inputs)
+    forward(inputs).last
+  end
+
+  # One step of backpropagation for a single training example
+  def train(inputs, targets)
+    hidden, outputs = forward(inputs)
+
+    # Output layer error and delta
+    output_deltas = outputs.each_with_index.map do |o, i|
+      (targets[i] - o) * sigmoid_derivative(o)
+    end
+
+    # Hidden layer error and delta
+    hidden_deltas = hidden.each_with_index.map do |h, i|
+      error = output_deltas.each_with_index.map { |d, j| d * @weights_ho[j][i] }.sum
+      error * sigmoid_derivative(h)
+    end
+
+    # Update hidden -> output weights and biases
+    @weights_ho.each_with_index do |row, i|
+      row.each_index { |j| row[j] += LEARNING_RATE * output_deltas[i] * hidden[j] }
+      @bias_o[i] += LEARNING_RATE * output_deltas[i]
+    end
+
+    # Update input -> hidden weights and biases
+    @weights_ih.each_with_index do |row, i|
+      row.each_index { |j| row[j] += LEARNING_RATE * hidden_deltas[i] * inputs[j] }
+      @bias_h[i] += LEARNING_RATE * hidden_deltas[i]
+    end
+
+    # Return mean squared error for this example
+    outputs.each_with_index.map { |o, i| (targets[i] - o)**2 }.sum / outputs.size
+  end
+end
+
+
+# XOR training data
+training_data = [
+  [[0, 0], [0]],
+  [[0, 1], [1]],
+  [[1, 0], [1]],
+  [[1, 1], [0]],
+]
+
+nn = NeuralNetwork.new(2, 3, 1)
+
+puts "Training a 2-3-1 neural network on XOR ...\n\n"
+
+10_000.times do |epoch|
+  error = training_data.map { |inputs, targets| nn.train(inputs, targets) }.sum
+  puts "Epoch #{epoch}, error: #{error.round(6)}" if epoch % 1000 == 0
+end
+
+puts "\nResults after training:"
+training_data.each do |inputs, targets|
+  output = nn.predict(inputs).first
+  puts "Input: #{inputs.inspect} => Predicted: #{output.round(4)} (#{output.round}) ... Expected: #{targets.first}"
+end
