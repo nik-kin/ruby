@@ -1,0 +1,70 @@
+# The simplest possible neural network: a single neuron, in pure Ruby
+#
+# One neuron = weighted sum of inputs + bias, squashed through a sigmoid.
+# Trained with gradient descent.
+#
+# A single neuron can only learn linearly separable functions, so it can
+# master AND and OR -- but never XOR (that is why hidden layers exist,
+# see the "neural network" script).
+
+class Neuron
+  LEARNING_RATE = 0.5
+
+  def initialize(input_size)
+    rng = Random.new(42)
+    @weights = Array.new(input_size) { rng.rand(-1.0..1.0) }
+    @bias = rng.rand(-1.0..1.0)
+  end
+
+  def sigmoid(x)
+    1.0 / (1.0 + Math.exp(-x))
+  end
+
+  def predict(inputs)
+    sigmoid(@weights.zip(inputs).map { |w, x| w * x }.sum + @bias)
+  end
+
+  # One gradient descent step for a single example; returns squared error
+  def train(inputs, target)
+    output = predict(inputs)
+    delta = (target - output) * output * (1.0 - output)
+
+    @weights.each_index { |i| @weights[i] += LEARNING_RATE * delta * inputs[i] }
+    @bias += LEARNING_RATE * delta
+
+    (target - output)**2
+  end
+end
+
+
+datasets = {
+  "AND" => [
+    [[0, 0], 0],
+    [[0, 1], 0],
+    [[1, 0], 0],
+    [[1, 1], 1],
+  ],
+  "OR" => [
+    [[0, 0], 0],
+    [[0, 1], 1],
+    [[1, 0], 1],
+    [[1, 1], 1],
+  ],
+}
+
+datasets.each do |name, data|
+  puts "Training a single neuron on the #{name} gate ..."
+  neuron = Neuron.new(2)
+
+  5_000.times do |epoch|
+    error = data.map { |inputs, target| neuron.train(inputs, target) }.sum
+    puts "  Epoch #{epoch}, error: #{error.round(6)}" if epoch % 1000 == 0
+  end
+
+  puts "  Results:"
+  data.each do |inputs, target|
+    output = neuron.predict(inputs)
+    puts "  Input: #{inputs.inspect} => Predicted: #{output.round(4)} (#{output.round}) ... Expected: #{target}"
+  end
+  puts
+end
